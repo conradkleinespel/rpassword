@@ -1,6 +1,6 @@
 [package]
 name = "rpassword"
-version = "7.5.4"
+version = "7.5.5"
 authors = ["Conrad Kleinespel <conradk@conradk.com>"]
 description = "Read passwords in console applications (unix, windows, macos, wasm)."
 license = "Apache-2.0"
