@@ -354,3 +354,11 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/interrupt.rs"]
 mod interrupt_tests;
+
+#[cfg(all(test, any(all(unix, not(target_family = "wasm")), windows)))]
+#[path = "../tests/process.rs"]
+mod test_process;
+
+#[cfg(all(test, any(all(unix, not(target_family = "wasm")), windows)))]
+#[path = "../tests/lifecycle.rs"]
+mod lifecycle_tests;

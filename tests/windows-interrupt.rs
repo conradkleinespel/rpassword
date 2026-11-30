@@ -2,8 +2,7 @@ use super::super::{get_console_mode, open_file_or_console};
 use crate::{ConfigBuilder, interrupt_tests::ObservedBuffer, prompt_password_into};
 use std::{
     io::{self, Write},
-    os::windows::{io::AsRawHandle, process::CommandExt},
-    process::{Command, Stdio},
+    os::windows::io::AsRawHandle,
     sync::{atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering}, mpsc},
     thread,
     time::{Duration, Instant},
@@ -53,31 +52,9 @@ impl Write for Ready {
 
 #[test]
 fn ctrl_c_clears_buffer_and_restores_console() {
-    const CHILD: &str = "RPASSWORD_WINDOWS_INTERRUPT_CHILD";
-    if std::env::var_os(CHILD).is_none() {
-        // Give the child a private console: GenerateConsoleCtrlEvent targets
-        // every process sharing a console and must never reach the test runner.
-        const CREATE_NEW_CONSOLE: u32 = 0x00000010;
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "windows::tests::interrupt::ctrl_c_clears_buffer_and_restores_console", "--nocapture"])
-            .env(CHILD, "1").creation_flags(CREATE_NEW_CONSOLE)
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
-            .spawn().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(15);
-        while child.try_wait().unwrap().is_none() {
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let output = child.wait_with_output().unwrap();
-                panic!("Windows interrupt child timed out: {}{}",
-                    String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-            }
-            thread::sleep(Duration::from_millis(5));
-        }
-        let output = child.wait_with_output().unwrap();
-        assert!(output.status.success(), "{}{}",
-            String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-        return;
-    }
+    if !crate::test_process::isolated(
+        "windows::tests::interrupt::ctrl_c_clears_buffer_and_restores_console", true,
+    ) { return; }
 
     // Own a separate handle to the same input buffer for observation and key
     // injection; rpassword owns and closes its own independently opened handle.

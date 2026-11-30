@@ -1,7 +1,11 @@
+#![cfg(any(all(unix, not(target_family = "wasm")), windows))]
+
 //! This test checks whether or not we can read from a reader when
 //! stdin is not a terminal.
 
 use std::io::Cursor;
+
+mod process;
 
 #[allow(deprecated)]
 use rpassword::read_password_from_bufread;
@@ -39,6 +43,7 @@ fn mock_input_lf() -> Cursor<&'static [u8]> {
 #[test]
 #[allow(deprecated)]
 fn can_read_from_redirected_input_many_times() {
+    if !process::isolated("can_read_from_redirected_input_many_times", false) { return; }
     close_stdin();
 
     let mut reader_crlf = mock_input_crlf();
@@ -58,6 +63,7 @@ fn can_read_from_redirected_input_many_times() {
 #[test]
 #[allow(deprecated)]
 fn can_read_from_input_ctrl_u() {
+    if !process::isolated("can_read_from_input_ctrl_u", false) { return; }
     close_stdin();
 
     let mut reader_ctrl_u = Cursor::new(&b"A mocked response.Another mocked response.\n"[..]);

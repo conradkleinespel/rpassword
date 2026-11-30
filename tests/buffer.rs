@@ -254,3 +254,71 @@ fn eof_after_complete_characters_preserves_the_existing_return_contract() -> io:
     }
     Ok(())
 }
+
+#[test]
+fn prompt_write_flush_and_zero_write_errors_drop_storage_without_reading_input() {
+    use std::io::Write;
+    use std::sync::atomic::AtomicUsize;
+
+    struct Reader(Arc<AtomicUsize>);
+    impl Read for Reader {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(0)
+        }
+    }
+    struct Writer(u8);
+    impl Write for Writer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            match self.0 {
+                0 => Err(io::ErrorKind::PermissionDenied.into()),
+                1 => Ok(0),
+                2 => panic!("intentional prompt write panic"),
+                _ => Ok(bytes.len()),
+            }
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            if self.0 == 3 { panic!("intentional prompt flush panic"); }
+            Err(io::ErrorKind::PermissionDenied.into())
+        }
+    }
+    for failure in 0..5 {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let dropped = Arc::new(AtomicBool::new(false));
+        let config = ConfigBuilder::new().input_reader(Reader(reads.clone()))
+            .output_writer(Writer(failure)).build();
+        let buffer = TrackedBuffer::new(dropped.clone(), None);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            prompt_password_into("Password: ", config, buffer)
+        }));
+        match failure {
+            2 | 3 => assert!(result.is_err()),
+            _ => assert_eq!(result.unwrap().err().unwrap().kind(),
+                if failure == 1 { io::ErrorKind::WriteZero } else { io::ErrorKind::PermissionDenied }),
+        }
+        assert!(dropped.load(Ordering::SeqCst));
+        assert_eq!(reads.load(Ordering::SeqCst), 0, "failed prompts must not read input");
+    }
+}
+
+#[test]
+fn short_prompt_writes_are_completed_without_outputting_hidden_input() -> io::Result<()> {
+    use std::io::Write;
+    use std::sync::Mutex;
+    struct Writer(Arc<Mutex<Vec<u8>>>);
+    impl Write for Writer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let count = bytes.len().min(1);
+            self.0.lock().unwrap().extend_from_slice(&bytes[..count]);
+            Ok(count)
+        }
+        fn flush(&mut self) -> io::Result<()> { Ok(()) }
+    }
+    let output = Arc::new(Mutex::new(Vec::new()));
+    let config = ConfigBuilder::new().input_data("private-é🦀\n")
+        .output_writer(Writer(output.clone())).build();
+    let password = prompt_password_into("Password: ", config, String::new())?;
+    assert_eq!(password, "private-é🦀");
+    assert_eq!(&*output.lock().unwrap(), b"Password: ");
+    Ok(())
+}

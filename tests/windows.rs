@@ -82,3 +82,56 @@ fn dropping_input_releases_both_handles_including_for_the_same_path() {
         }
     }
 }
+
+#[test]
+fn console_restores_modes_for_success_errors_and_unwinding() {
+    if !crate::test_process::isolated(
+        "windows::tests::console_restores_modes_for_success_errors_and_unwinding", true,
+    ) { return; }
+    use crate::lifecycle_tests::{self, Failure, Output};
+    use std::io;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Console::{
+        ENABLE_ECHO_INPUT, ENABLE_EXTENDED_FLAGS, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT,
+        FlushConsoleInputBuffer, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT, KEY_EVENT_RECORD,
+        KEY_EVENT_RECORD_0, SetConsoleMode, WriteConsoleInputW,
+    };
+    let console = super::open_file_or_console("CONIN$").unwrap();
+    let raw = console.as_raw_handle();
+    let cooked = ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT;
+    let original = super::get_console_mode(raw).unwrap() | cooked | ENABLE_EXTENDED_FLAGS;
+    assert_ne!(unsafe { SetConsoleMode(raw, original) }, 0);
+    let original = super::get_console_mode(raw).unwrap();
+
+    for failure in [Failure::None, Failure::PromptWrite, Failure::PromptFlush,
+        Failure::FinishWrite, Failure::FinishFlush, Failure::Panic] {
+        let sources = if failure == Failure::None {
+            vec![("private-é🦀\r", Ok("private-é🦀")), ("\r", Ok("")),
+                ("\x04", Err(io::ErrorKind::UnexpectedEof))]
+        } else {
+            vec![("private\r", Ok("private"))]
+        };
+        for (source, expected) in sources {
+            assert_ne!(unsafe { FlushConsoleInputBuffer(raw) }, 0);
+            let injecting = console.try_clone().unwrap();
+            let writer = Output::new(move || {
+                assert_eq!(super::get_console_mode(injecting.as_raw_handle()).unwrap() & cooked, 0,
+                    "terminal must be protected before the prompt is written");
+                let records: Vec<INPUT_RECORD> = source.encode_utf16().map(|character| INPUT_RECORD {
+                    EventType: KEY_EVENT as u16,
+                    Event: INPUT_RECORD_0 { KeyEvent: KEY_EVENT_RECORD {
+                        bKeyDown: 1, wRepeatCount: 1, wVirtualKeyCode: 0, wVirtualScanCode: 0,
+                        uChar: KEY_EVENT_RECORD_0 { UnicodeChar: character }, dwControlKeyState: 0,
+                    } },
+                }).collect();
+                let mut written = 0;
+                assert_ne!(unsafe { WriteConsoleInputW(injecting.as_raw_handle(), records.as_ptr(),
+                    records.len() as u32, &mut written) }, 0);
+                assert_eq!(written as usize, records.len());
+            }, failure);
+            let config = ConfigBuilder::new().output_writer(writer).build();
+            lifecycle_tests::check(config, failure, expected);
+            assert_eq!(super::get_console_mode(raw).unwrap(), original);
+        }
+    }
+}

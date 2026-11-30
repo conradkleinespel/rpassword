@@ -6,6 +6,8 @@
 #![cfg(all(target_family = "unix", not(target_family = "wasm")))]
 
 use rpassword::{ConfigBuilder, read_password_with_config};
+
+mod process;
 use std::ffi::CStr;
 use std::io::ErrorKind;
 use std::mem::MaybeUninit;
@@ -33,6 +35,7 @@ extern "C" fn record_local_flags(_: libc::c_int) {
 
 #[test]
 fn ctrl_c_restores_terminal_before_raising_sigint() {
+    if !process::isolated("ctrl_c_restores_terminal_before_raising_sigint", false) { return; }
     let (mut master, mut slave) = (-1, -1);
     let opened = unsafe {
         libc::openpty(
