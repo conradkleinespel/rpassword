@@ -1,6 +1,6 @@
 use std::io;
 use rtoolbox::safe_string::SafeString;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Caller-owned UTF-8 password storage.
 ///
@@ -82,7 +82,14 @@ impl PasswordBuffer for SafeString {
     }
 
     fn truncate(&mut self, length: usize) -> io::Result<()> {
-        PasswordBuffer::truncate(&mut **self, length)
+        if length >= self.len() {
+            return Ok(());
+        }
+        // SafeString only wipes its live length on drop. Wipe the suffix while
+        // it is still accessible, validating its UTF-8 boundary before mutation.
+        self.get_mut(length..).ok_or(io::ErrorKind::InvalidInput)?.zeroize();
+        String::truncate(self, length);
+        Ok(())
     }
 
     fn clear(&mut self) { *self = SafeString::new(); }
