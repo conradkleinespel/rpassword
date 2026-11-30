@@ -153,11 +153,12 @@ fn read_char_from_file(handle: windows_sys::Win32::Foundation::HANDLE) -> io::Re
                 0xF0..=0xF7 => 4,
                 _ => unreachable!(),
             };
-            let mut utf8_buf = vec![byte1];
-            for _ in 1..width {
+            let mut utf8_buf = zeroize::Zeroizing::new([0u8; 4]);
+            utf8_buf[0] = byte1;
+            for index in 1..width {
                 match read_byte_from_file(handle) {
                     Ok(next_byte) => {
-                        utf8_buf.push(next_byte);
+                        utf8_buf[index] = next_byte;
                     }
                     Err(e) => {
                         if e.kind() == io::ErrorKind::UnexpectedEof {
@@ -167,7 +168,7 @@ fn read_char_from_file(handle: windows_sys::Win32::Foundation::HANDLE) -> io::Re
                     }
                 }
             }
-            match std::str::from_utf8(&utf8_buf) {
+            match std::str::from_utf8(&utf8_buf[..width]) {
                 Ok(s) => {
                     if let Some(c) = s.chars().next() {
                         Ok(c)

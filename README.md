@@ -42,6 +42,30 @@ See examples and docs at [https://docs.rs/rpassword](https://docs.rs/rpassword).
 
 See the upgrade path in [UPGRADE.md](UPGRADE.md).
 
+## Caller-provided password storage
+
+On native Unix and Windows, `prompt_password_into` accepts an empty buffer
+implementing `PasswordBuffer` and returns that buffer directly:
+
+```rust,no_run
+use rpassword::{ConfigBuilder, prompt_password_into};
+
+fn main() -> std::io::Result<()> {
+    let bytes = prompt_password_into(
+        "Password: ",
+        ConfigBuilder::new().build(),
+        Vec::<u8>::new(),
+    )?;
+    Ok(())
+}
+```
+
+`String` and `Vec<u8>` use ordinary heap storage. A caller-owned implementation
+can provide wiping or locked memory, including cleanup during growth and editing.
+The interface borrows text through a scoped callback and propagates storage
+errors. rpassword does not depend on a particular protected-memory library.
+Existing password functions retain their signatures and return `String`.
+
 ## License
 
 The source code is released under the Apache 2.0 license.

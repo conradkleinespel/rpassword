@@ -23,15 +23,16 @@ pub fn read_char(reader: &mut impl Read) -> std::io::Result<char> {
                     return Ok('\u{FFFD}');
                 }
             };
-            let mut utf8_buf = vec![byte[0]];
-            for _ in 1..width {
+            let mut utf8_buf = zeroize::Zeroizing::new([0u8; 4]);
+            utf8_buf[0] = byte[0];
+            for index in 1..width {
                 let n = reader.read(&mut byte)?;
                 if n == 0 {
                     return Ok('\u{FFFD}');
                 }
-                utf8_buf.push(byte[0]);
+                utf8_buf[index] = byte[0];
             }
-            if let Ok(s) = std::str::from_utf8(&utf8_buf) {
+            if let Ok(s) = std::str::from_utf8(&utf8_buf[..width]) {
                 if let Some(c) = s.chars().next() {
                     Ok(c)
                 } else {

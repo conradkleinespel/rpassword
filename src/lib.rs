@@ -37,6 +37,9 @@ use std::fs::OpenOptions;
 use std::io;
 use std::io::{BufRead, Cursor, Write};
 
+mod buffer;
+pub use buffer::PasswordBuffer;
+
 mod config;
 mod feedback;
 
@@ -79,11 +82,22 @@ trait RawPasswordInput {
 
     /// Reads a password from the console using the given config
     fn read_password(&mut self, password_feedback: PasswordFeedback) -> std::io::Result<String> {
+        let state = FeedbackState::new(password_feedback, self.needs_terminal_configuration());
+        self.read_password_into(state, None).map(SafeString::into_inner)
+    }
+
+    fn read_password_into<Buffer: PasswordBuffer>(
+        &mut self,
+        mut state: FeedbackState<Buffer>,
+        prompt: Option<&str>,
+    ) -> io::Result<Buffer> {
         if self.needs_terminal_configuration() {
             self.apply_terminal_configuration()?;
         }
 
-        let mut state = FeedbackState::new(password_feedback, self.needs_terminal_configuration());
+        if let Some(prompt) = prompt {
+            self.write_output(prompt)?;
+        }
 
         loop {
             let c = match self.read_char() {
@@ -106,7 +120,7 @@ trait RawPasswordInput {
                 }
                 // Backspace / DEL
                 DEL | BACKSPACE => {
-                    let output = state.pop_char();
+                    let output = state.pop_char()?;
                     if !output.is_empty() {
                         self.write_output(output.as_str())?;
                     }
@@ -120,7 +134,7 @@ trait RawPasswordInput {
                 }
                 // Ctrl-W: clear to last space
                 CTRL_W => {
-                    let output = state.clear_til_last_space();
+                    let output = state.clear_til_last_space()?;
                     if !output.is_empty() {
                         self.write_output(output.as_str())?;
                     }
@@ -177,7 +191,7 @@ trait RawPasswordInput {
                     }
                 }
                 c if !c.is_control() => {
-                    let output = state.push_char(c);
+                    let output = state.push_char(c)?;
                     if !output.is_empty() {
                         self.write_output(output.as_str())?;
                     }
@@ -187,7 +201,7 @@ trait RawPasswordInput {
             }
         }
 
-        Ok(state.into_password())
+        Ok(state.into_buffer())
     }
 }
 
@@ -252,6 +266,42 @@ pub fn prompt_password_from_bufread(
 ) -> std::io::Result<String> {
     print_writer(writer, prompt.to_string().as_str())
         .and_then(|_| read_password_from_bufread(reader))
+}
+
+/// Prompt using caller-owned storage and return it without converting to a String.
+///
+/// Supported on native Unix and Windows. `buffer` must initially be empty.
+/// Echo is disabled before the prompt is displayed. Allocation, inspection,
+/// truncation and I/O errors propagate; the owned buffer is dropped on failure
+/// or unwinding. Its implementation owns wiping, including when growing storage.
+/// Ctrl-C clears the buffer before the existing platform interrupt is raised.
+///
+/// Hidden feedback is the default. Partial masking intentionally sends visible
+/// characters to the configured output, regardless of the buffer's memory policy.
+/// Configured input readers retain ownership of any copies they already hold.
+///
+/// ```no_run
+/// # #[cfg(any(all(unix, not(target_family = "wasm")), windows))]
+/// # fn example() -> std::io::Result<()> {
+/// use rpassword::{ConfigBuilder, prompt_password_into};
+/// let bytes = prompt_password_into("Password: ", ConfigBuilder::new().build(), Vec::<u8>::new())?;
+/// // Custom implementations of PasswordBuffer can use protected storage.
+/// # Ok(())
+/// # }
+/// ```
+#[cfg(any(all(unix, not(target_family = "wasm")), windows))]
+pub fn prompt_password_into<Buffer: PasswordBuffer>(
+    prompt: &str,
+    config: Config,
+    buffer: Buffer,
+) -> io::Result<Buffer> {
+    if !buffer.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "password buffer must be empty"));
+    }
+    let feedback = config.password_feedback;
+    let mut input = RawModeInput::new(config)?;
+    let state = FeedbackState::with_buffer(feedback, input.needs_terminal_configuration(), buffer);
+    input.read_password_into(state, Some(prompt))
 }
 
 /// Reads a password from TTY using the given config
