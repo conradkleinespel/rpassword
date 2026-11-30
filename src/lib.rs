@@ -274,7 +274,7 @@ pub fn prompt_password_from_bufread(
 /// Echo is disabled before the prompt is displayed. Allocation, inspection,
 /// truncation and I/O errors propagate; the owned buffer is dropped on failure
 /// or unwinding. Its implementation owns wiping, including when growing storage.
-/// Ctrl-C clears the buffer before the existing platform interrupt is raised.
+/// Keyboard Ctrl-C clears the buffer before the existing platform interrupt is raised.
 ///
 /// Hidden feedback is the default. Partial masking intentionally sends visible
 /// characters to the configured output, regardless of the buffer's memory policy.
@@ -397,3 +397,6 @@ mod tests {
         assert_eq!("hello wo", result.unwrap());
     }
 }
+
+#[cfg(test)]
+mod interrupt_tests;

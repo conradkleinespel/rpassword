@@ -8,7 +8,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile, WriteFile,
 };
 use windows_sys::Win32::System::Console::{
-    CONSOLE_MODE, CTRL_C_EVENT, ENABLE_PROCESSED_INPUT, GenerateConsoleCtrlEvent, GetConsoleMode,
+    CONSOLE_MODE, CTRL_C_EVENT, GenerateConsoleCtrlEvent, GetConsoleMode,
     ReadConsoleW, SetConsoleMode, WriteConsoleW,
 };
 
@@ -395,7 +395,9 @@ impl RawPasswordInput for RawModeInput {
     fn apply_terminal_configuration(&mut self) -> io::Result<()> {
         if self.input.is_console() {
             if let Some(handle) = self.input.handle() {
-                if unsafe { SetConsoleMode(handle, ENABLE_PROCESSED_INPUT) } == 0 {
+                // Receive Ctrl-C as input so the shared loop clears the password
+                // and restores console modes before explicitly raising the event.
+                if unsafe { SetConsoleMode(handle, 0) } == 0 {
                     return Err(std::io::Error::last_os_error());
                 }
             }
@@ -435,22 +437,4 @@ impl RawPasswordInput for RawModeInput {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::{ConfigBuilder, read_password_with_config};
-    use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
-
-    #[test]
-    fn test_read_password_with_config_errors_with_file_not_found() {
-        let config = ConfigBuilder::new()
-            .input_file_path("C:\\not-found.txt")
-            .build();
-
-        // This should fail because it's not a Console (GetConsoleMode fails on regular files)
-        // But, it proves that read_password_with_config is using our input path.
-        let result = read_password_with_config(config);
-        assert!(result.is_err());
-
-        let err = result.unwrap_err();
-        assert_eq!(err.raw_os_error(), Some(ERROR_FILE_NOT_FOUND as i32));
-    }
-}
+mod tests;
