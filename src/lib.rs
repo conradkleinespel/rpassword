@@ -275,6 +275,9 @@ pub fn prompt_password_from_bufread(
 /// truncation and I/O errors propagate; the owned buffer is dropped on failure
 /// or unwinding. Its implementation owns wiping, including when growing storage.
 /// Keyboard Ctrl-C clears the buffer before the existing platform interrupt is raised.
+/// Native byte input must be valid UTF-8. Malformed or incomplete characters
+/// return `ErrorKind::InvalidData`, dropping accumulated input through its buffer
+/// cleanup policy. EOF between complete characters may return accumulated input.
 ///
 /// Hidden feedback is the default. Partial masking intentionally sends visible
 /// characters to the configured output, regardless of the buffer's memory policy.
@@ -304,7 +307,10 @@ pub fn prompt_password_into<Buffer: PasswordBuffer>(
     input.read_password_into(state, Some(prompt))
 }
 
-/// Reads a password from TTY using the given config
+/// Reads a password from TTY using the given config.
+///
+/// Native byte input rejects malformed or incomplete UTF-8 with
+/// `ErrorKind::InvalidData`. EOF between complete characters may return input.
 pub fn read_password_with_config(config: Config) -> std::io::Result<String> {
     let password_feedback = config.password_feedback;
     let mut raw_mode_input = RawModeInput::new(config)?;
@@ -342,61 +348,9 @@ pub fn prompt_password_with_config(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-
-    fn mock_input_crlf() -> Cursor<&'static [u8]> {
-        Cursor::new(&b"A mocked response.\r\nAnother mocked response.\r\n"[..])
-    }
-
-    fn mock_input_lf() -> Cursor<&'static [u8]> {
-        Cursor::new(&b"A mocked response.\nAnother mocked response.\n"[..])
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn can_read_from_redirected_input_many_times() {
-        let mut reader_crlf = mock_input_crlf();
-
-        let response = read_password_from_bufread(&mut reader_crlf).unwrap();
-        assert_eq!(response, "A mocked response.");
-        let response = read_password_from_bufread(&mut reader_crlf).unwrap();
-        assert_eq!(response, "Another mocked response.");
-
-        let mut reader_lf = mock_input_lf();
-        let response = read_password_from_bufread(&mut reader_lf).unwrap();
-        assert_eq!(response, "A mocked response.");
-        let response = read_password_from_bufread(&mut reader_lf).unwrap();
-        assert_eq!(response, "Another mocked response.");
-    }
-
-    #[test]
-    fn test_read_password_with_config_with_input_file() {
-        let mut temp_file = tempfile::NamedTempFile::new().unwrap();
-        temp_file.write_all(b"password\n").unwrap();
-        let path = temp_file.path().to_str().unwrap().to_string();
-
-        let config = ConfigBuilder::new()
-            .input_file_path(path.as_str())
-            .output_discard()
-            .build();
-
-        let result = read_password_with_config(config);
-        assert_eq!("password", result.unwrap());
-    }
-
-    #[test]
-    fn test_read_password_with_config_with_input_cursor() {
-        let config = ConfigBuilder::new()
-            .input_data("hello world\x7F\x7F\x7F\n")
-            .output_discard()
-            .build();
-
-        let result = read_password_with_config(config);
-        assert_eq!("hello wo", result.unwrap());
-    }
-}
+#[path = "../tests/input.rs"]
+mod tests;
 
 #[cfg(test)]
+#[path = "../tests/interrupt.rs"]
 mod interrupt_tests;

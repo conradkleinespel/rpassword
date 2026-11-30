@@ -222,3 +222,35 @@ fn legacy_and_generic_safe_string_ctrl_w_wipe_the_removed_word() -> io::Result<(
     }
     Ok(())
 }
+
+#[test]
+fn malformed_utf8_rejects_and_drops_partially_populated_storage() {
+    let invalid: &[&[u8]] = &[
+        &[0xff], &[0xc0, 0x80], &[0xed, 0xa0, 0x80],
+        &[0xf4, 0x90, 0x80, 0x80], &[0xf0, 0x9f], &[0xc2, b'\n', b'X', b'\n'],
+    ];
+    for &suffix in invalid {
+        let mut source = b"credential-disclosure-sentinel".to_vec();
+        source.extend_from_slice(suffix);
+        let config = ConfigBuilder::new().input_data(source.as_slice()).output_discard().build();
+        assert_eq!(read_password_with_config(config).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        let dropped = Arc::new(AtomicBool::new(false));
+        let buffer = TrackedBuffer::new(dropped.clone(), None);
+        let config = ConfigBuilder::new().input_data(source).output_discard().build();
+        let error = prompt_password_into("", config, buffer).err().expect("Invalid UTF-8 must not return input");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(!error.to_string().contains("credential-disclosure-sentinel"));
+        assert!(dropped.load(Ordering::SeqCst));
+    }
+}
+
+#[test]
+fn eof_after_complete_characters_preserves_the_existing_return_contract() -> io::Result<()> {
+    for text in ["", "valid-é🦀\u{fffd}"] {
+        let config = ConfigBuilder::new().input_data(text).output_discard().build();
+        assert_eq!(read_password_with_config(config)?, text);
+        let config = ConfigBuilder::new().input_data(text).output_discard().build();
+        assert_eq!(prompt_password_into("", config, Vec::new())?, text.as_bytes());
+    }
+    Ok(())
+}

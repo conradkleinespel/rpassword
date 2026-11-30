@@ -66,6 +66,22 @@ The interface borrows text through a scoped callback and propagates storage
 errors. rpassword does not depend on a particular protected-memory library.
 Existing password functions retain their signatures and return `String`.
 
+## Native byte input
+
+On native Unix and Windows, byte readers and file input require valid UTF-8.
+Malformed encodings and EOF within a character return `ErrorKind::InvalidData`;
+no replacement character or partially accumulated password is returned on these
+errors. EOF between complete characters retains the existing behavior of
+returning accumulated input. Validly encoded replacement characters remain valid
+input. Windows console input continues to use the console's UTF-16 API.
+
+## Tests
+
+Run `cargo test` from the repository root. Test sources live directly in
+`tests/`. Private-access suites load through `#[cfg(test)]` module paths;
+separate test binaries are registered explicitly in `Cargo.toml`.
+Windows console tests run in a private child console.
+
 ## License
 
 The source code is released under the Apache 2.0 license.

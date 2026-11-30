@@ -2,7 +2,7 @@ use super::super::{get_console_mode, open_file_or_console};
 use crate::{ConfigBuilder, interrupt_tests::ObservedBuffer, prompt_password_into};
 use std::{
     io::{self, Write},
-    os::windows::{io::{AsRawHandle, FromRawHandle, OwnedHandle}, process::CommandExt},
+    os::windows::{io::AsRawHandle, process::CommandExt},
     process::{Command, Stdio},
     sync::{atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering}, mpsc},
     thread,
@@ -81,9 +81,8 @@ fn ctrl_c_clears_buffer_and_restores_console() {
 
     // Own a separate handle to the same input buffer for observation and key
     // injection; rpassword owns and closes its own independently opened handle.
-    let raw = open_file_or_console("CONIN$").unwrap();
-    // SAFETY: CreateFileW returned a valid owned handle transferred exactly once.
-    let console = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let console = open_file_or_console("CONIN$").unwrap();
+    let raw = console.as_raw_handle();
     INPUT.store(raw, Ordering::SeqCst);
     let original = COOKED_INPUT | ENABLE_EXTENDED_FLAGS;
     assert_ne!(unsafe { SetConsoleMode(raw, original) }, 0);
