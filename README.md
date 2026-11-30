@@ -66,6 +66,20 @@ The interface borrows text through a scoped callback and propagates storage
 errors. rpassword does not depend on a particular protected-memory library.
 Existing password functions retain their signatures and return `String`.
 
+## Terminal restoration
+
+Native Unix and Windows reads explicitly restore terminal modes before returning
+input. Restoration is attempted on read and setup errors too. If restoration
+fails, that error takes precedence over the read result and the owned password
+buffer is dropped through its cleanup policy. Both terminal handles are attempted,
+even if restoring the first fails. Drop retries pending restoration after errors
+and during unwinding; successful explicit restoration avoids redundant cleanup.
+
+Keyboard Ctrl-C clears accumulated input before restoring modes and raising the
+platform interrupt. If restoration fails, the read returns that error without
+raising the interrupt. Caller-provided buffer types retain responsibility for
+wiping their storage.
+
 ## Native byte input
 
 On native Unix and Windows, byte readers and file input require valid UTF-8.

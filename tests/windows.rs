@@ -135,3 +135,78 @@ fn console_restores_modes_for_success_errors_and_unwinding() {
         }
     }
 }
+
+#[test]
+fn restoration_errors_attempt_both_handles_and_drop_retries_pending_cleanup() {
+    if !crate::test_process::isolated(
+        "windows::tests::restoration_errors_attempt_both_handles_and_drop_retries_pending_cleanup", true,
+    ) { return; }
+    use crate::RawPasswordInput;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::ERROR_INVALID_HANDLE;
+    use windows_sys::Win32::System::Console::ENABLE_WRAP_AT_EOL_OUTPUT;
+
+    for fail_input in [true, false] {
+        let input = super::open_file_or_console("CONIN$").unwrap();
+        let output = super::open_file_or_console("CONOUT$").unwrap();
+        let input_observer = input.try_clone().unwrap();
+        let output_observer = output.try_clone().unwrap();
+        let input_mode = super::get_console_mode(input.as_raw_handle()).unwrap();
+        let output_mode = super::get_console_mode(output.as_raw_handle()).unwrap();
+        let mut backend = super::RawModeInput {
+            input: super::WindowsInput::Console(input), input_mode,
+            output: super::WindowsOutput::Console(output), output_mode,
+            configured: false,
+        };
+        backend.apply_terminal_configuration().unwrap();
+        super::set_console_mode(output_observer.as_raw_handle(), output_mode ^ ENABLE_WRAP_AT_EOL_OUTPUT).unwrap();
+        // A valid owned file handle is not a console. SetConsoleMode therefore
+        // fails deterministically, without manufacturing invalid OwnedHandles.
+        let saved_input = if fail_input {
+            let broken = tempfile::tempfile().unwrap().into();
+            Some(std::mem::replace(&mut backend.input, super::WindowsInput::Console(broken)))
+        } else { None };
+        let saved_output = if !fail_input {
+            let broken = tempfile::tempfile().unwrap().into();
+            Some(std::mem::replace(&mut backend.output, super::WindowsOutput::Console(broken)))
+        } else { None };
+        assert_eq!(backend.restore().unwrap_err().raw_os_error(), Some(ERROR_INVALID_HANDLE as i32));
+        assert!(backend.configured);
+        if fail_input {
+            assert_eq!(super::get_console_mode(output_observer.as_raw_handle()).unwrap(), output_mode);
+        } else {
+            assert_eq!(super::get_console_mode(input_observer.as_raw_handle()).unwrap(), input_mode);
+        }
+        assert_eq!(backend.send_signal_sigint().unwrap_err().raw_os_error(), Some(ERROR_INVALID_HANDLE as i32));
+        if let Some(input) = saved_input { backend.input = input; }
+        if let Some(output) = saved_output { backend.output = output; }
+        drop(backend);
+        assert_eq!(super::get_console_mode(input_observer.as_raw_handle()).unwrap(), input_mode);
+        assert_eq!(super::get_console_mode(output_observer.as_raw_handle()).unwrap(), output_mode);
+    }
+}
+
+#[test]
+fn successful_restoration_clears_pending_cleanup() {
+    if !crate::test_process::isolated(
+        "windows::tests::successful_restoration_clears_pending_cleanup", true,
+    ) { return; }
+    use crate::RawPasswordInput;
+    use std::os::windows::io::AsRawHandle;
+    let input = super::open_file_or_console("CONIN$").unwrap();
+    let output = super::open_file_or_console("CONOUT$").unwrap();
+    let input_mode = super::get_console_mode(input.as_raw_handle()).unwrap();
+    let output_mode = super::get_console_mode(output.as_raw_handle()).unwrap();
+    let mut backend = super::RawModeInput {
+        input: super::WindowsInput::Console(input), input_mode,
+        output: super::WindowsOutput::Console(output), output_mode,
+        configured: false,
+    };
+    backend.apply_terminal_configuration().unwrap();
+    backend.restore().unwrap();
+    assert!(!backend.configured);
+    // A second call and Drop must skip OS cleanup after explicit success.
+    backend.input = super::WindowsInput::Console(tempfile::tempfile().unwrap().into());
+    backend.output = super::WindowsOutput::Console(tempfile::tempfile().unwrap().into());
+    backend.restore().unwrap();
+}

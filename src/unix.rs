@@ -42,26 +42,12 @@ pub(crate) struct RawModeInput {
     output_fd: Option<RawFd>,
     output_term_orig: Option<termios>,
     output_is_tty: bool,
+    configured: bool,
 }
 
 impl Drop for RawModeInput {
     fn drop(&mut self) {
-        self.restore_terminal_configuration();
-    }
-}
-
-impl RawModeInput {
-    fn restore_terminal_configuration(&mut self) {
-        if let (Some(fd), Some(term_orig)) = (self.input_fd, self.input_term_orig.as_mut()) {
-            unsafe {
-                tcsetattr(fd, TCSANOW, term_orig);
-            }
-        }
-        if let (Some(fd), Some(term_orig)) = (self.output_fd, self.output_term_orig.as_mut()) {
-            unsafe {
-                tcsetattr(fd, TCSANOW, term_orig);
-            }
-        }
+        let _ = self.restore();
     }
 }
 
@@ -125,6 +111,7 @@ impl RawPasswordInput for RawModeInput {
             output_fd,
             output_term_orig,
             output_is_tty,
+            configured: false,
         })
     }
 
@@ -133,6 +120,8 @@ impl RawPasswordInput for RawModeInput {
     }
 
     fn apply_terminal_configuration(&mut self) -> io::Result<()> {
+        // Even partial setup must be rolled back if a later operation fails.
+        self.configured = true;
         if self.input_is_tty {
             if let Some(fd) = self.input_fd {
                 let mut term = safe_tcgetattr(fd)?;
@@ -156,6 +145,22 @@ impl RawPasswordInput for RawModeInput {
         Ok(())
     }
 
+    fn restore(&mut self) -> io::Result<()> {
+        if !self.configured { return Ok(()); }
+        let input = match (self.input_fd, self.input_term_orig.as_mut()) {
+            (Some(fd), Some(original)) => safe_tcsetattr(fd, original),
+            _ => Ok(()),
+        };
+        // Compute both results before propagating either error.
+        let output = match (self.output_fd, self.output_term_orig.as_mut()) {
+            (Some(fd), Some(original)) => safe_tcsetattr(fd, original),
+            _ => Ok(()),
+        };
+        input.and(output)?;
+        self.configured = false;
+        Ok(())
+    }
+
     fn read_char(&mut self) -> std::io::Result<char> {
         read_char(&mut self.input)
     }
@@ -167,7 +172,7 @@ impl RawPasswordInput for RawModeInput {
 
     fn send_signal_sigint(&mut self) -> io::Result<()> {
         // With the default SIGINT action, the process ends inside raise, so Drop never runs.
-        self.restore_terminal_configuration();
+        self.restore()?;
         if unsafe { libc::raise(libc::SIGINT) != 0 } {
             return Err(std::io::Error::last_os_error());
         }

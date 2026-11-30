@@ -24,6 +24,10 @@ impl RawPasswordInput for RawModeInput {
         Ok(())
     }
 
+    fn restore(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
     #[allow(unused)]
     fn read_char(&mut self) -> std::io::Result<char> {
         unimplemented!()

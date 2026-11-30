@@ -44,6 +44,7 @@ impl RawPasswordInput for RecordingInput<'_> {
     }
     fn needs_terminal_configuration(&self) -> bool { false }
     fn apply_terminal_configuration(&mut self) -> io::Result<()> { Ok(()) }
+    fn restore(&mut self) -> io::Result<()> { Ok(()) }
     fn read_char(&mut self) -> io::Result<char> {
         self.characters.next().ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
     }

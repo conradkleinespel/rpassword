@@ -32,6 +32,13 @@ fn get_console_mode(handle: HANDLE) -> io::Result<u32> {
     Ok(mode)
 }
 
+fn set_console_mode(handle: HANDLE, mode: u32) -> io::Result<()> {
+    if unsafe { SetConsoleMode(handle, mode) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 fn open_file_or_console(path: &str) -> io::Result<OwnedHandle> {
     let handle = unsafe {
         CreateFileW(
@@ -238,37 +245,13 @@ pub(crate) struct RawModeInput {
     input_mode: u32,
     output: WindowsOutput,
     output_mode: u32,
+    configured: bool,
 }
 
 impl Drop for RawModeInput {
     fn drop(&mut self) {
-        // Restore modes before the owned input and output handles are dropped.
-        self.restore_terminal_configuration();
-    }
-}
-
-impl RawModeInput {
-    fn restore_terminal_configuration(&mut self) {
-        let input_handle = self.input.handle();
-        if let Some(handle) = input_handle {
-            if handle != INVALID_HANDLE_VALUE && self.input.is_console() {
-                unsafe {
-                    SetConsoleMode(handle, self.input_mode);
-                }
-            }
-        }
-
-        let output_handle = self.output.handle();
-        if let Some(handle) = output_handle {
-            if output_handle != input_handle
-                && handle != INVALID_HANDLE_VALUE
-                && self.output.is_console()
-            {
-                unsafe {
-                    SetConsoleMode(handle, self.output_mode);
-                }
-            }
-        }
+        // Restore pending modes before the owned console handles are dropped.
+        let _ = self.restore();
     }
 }
 
@@ -322,6 +305,7 @@ impl RawPasswordInput for RawModeInput {
             output,
             input_mode,
             output_mode,
+            configured: false,
         })
     }
 
@@ -330,16 +314,34 @@ impl RawPasswordInput for RawModeInput {
     }
 
     fn apply_terminal_configuration(&mut self) -> io::Result<()> {
+        self.configured = true;
         if self.input.is_console() {
             if let Some(handle) = self.input.handle() {
                 // Receive Ctrl-C as input so the shared loop clears the password
                 // and restores console modes before explicitly raising the event.
-                if unsafe { SetConsoleMode(handle, 0) } == 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
+                set_console_mode(handle, 0)?;
             }
         }
 
+        Ok(())
+    }
+
+    fn restore(&mut self) -> io::Result<()> {
+        if !self.configured { return Ok(()); }
+        let input_handle = self.input.handle();
+        let input = match input_handle {
+            Some(handle) if self.input.is_console() => set_console_mode(handle, self.input_mode),
+            _ => Ok(()),
+        };
+        // A failed input restoration must not prevent restoring output.
+        let output = match self.output.handle() {
+            Some(handle) if Some(handle) != input_handle && self.output.is_console() => {
+                set_console_mode(handle, self.output_mode)
+            }
+            _ => Ok(()),
+        };
+        input.and(output)?;
+        self.configured = false;
         Ok(())
     }
 
@@ -365,7 +367,7 @@ impl RawPasswordInput for RawModeInput {
     fn send_signal_sigint(&mut self) -> io::Result<()> {
         // With the default CTRL_C_EVENT action, the process ends inside GenerateConsoleCtrlEvent,
         // so Drop never runs.
-        self.restore_terminal_configuration();
+        self.restore()?;
         if unsafe { GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0) } == 0 {
             return Err(std::io::Error::last_os_error());
         }

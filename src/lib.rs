@@ -76,6 +76,7 @@ trait RawPasswordInput {
     fn new(config: Config) -> io::Result<impl RawPasswordInput>;
     fn needs_terminal_configuration(&self) -> bool;
     fn apply_terminal_configuration(&mut self) -> io::Result<()>;
+    fn restore(&mut self) -> io::Result<()>;
     fn read_char(&mut self) -> std::io::Result<char>;
     fn write_output(&mut self, output: &str) -> std::io::Result<()>;
     fn send_signal_sigint(&mut self) -> std::io::Result<()>;
@@ -87,6 +88,18 @@ trait RawPasswordInput {
     }
 
     fn read_password_into<Buffer: PasswordBuffer>(
+        &mut self,
+        state: FeedbackState<Buffer>,
+        prompt: Option<&str>,
+    ) -> io::Result<Buffer> {
+        let result = self.read(state, prompt);
+        // Restoration errors take precedence, including after a failed read.
+        // A successful buffer stays owned here and is dropped if cleanup fails.
+        self.restore()?;
+        result
+    }
+
+    fn read<Buffer: PasswordBuffer>(
         &mut self,
         mut state: FeedbackState<Buffer>,
         prompt: Option<&str>,
@@ -274,7 +287,11 @@ pub fn prompt_password_from_bufread(
 /// Echo is disabled before the prompt is displayed. Allocation, inspection,
 /// truncation and I/O errors propagate; the owned buffer is dropped on failure
 /// or unwinding. Its implementation owns wiping, including when growing storage.
-/// Keyboard Ctrl-C clears the buffer before the existing platform interrupt is raised.
+/// Terminal restoration is attempted before returning on success or error. A restoration
+/// failure takes precedence over the read result and drops the owned buffer; Drop retries
+/// pending cleanup on failure or unwinding. Keyboard Ctrl-C clears the buffer and restores
+/// terminal modes before raising the platform interrupt. If restoration fails, the error
+/// is returned without raising the interrupt.
 /// Native byte input must be valid UTF-8. Malformed or incomplete characters
 /// return `ErrorKind::InvalidData`, dropping accumulated input through its buffer
 /// cleanup policy. EOF between complete characters may return accumulated input.
@@ -311,6 +328,8 @@ pub fn prompt_password_into<Buffer: PasswordBuffer>(
 ///
 /// Native byte input rejects malformed or incomplete UTF-8 with
 /// `ErrorKind::InvalidData`. EOF between complete characters may return input.
+/// On native Unix and Windows, restoration failures return an error instead of
+/// a password. Drop retains best-effort cleanup for failures and unwinding.
 pub fn read_password_with_config(config: Config) -> std::io::Result<String> {
     let password_feedback = config.password_feedback;
     let mut raw_mode_input = RawModeInput::new(config)?;
@@ -362,3 +381,7 @@ mod test_process;
 #[cfg(all(test, any(all(unix, not(target_family = "wasm")), windows)))]
 #[path = "../tests/lifecycle.rs"]
 mod lifecycle_tests;
+
+#[cfg(test)]
+#[path = "../tests/restoration.rs"]
+mod restoration_tests;
