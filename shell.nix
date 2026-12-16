@@ -17,7 +17,5 @@ pkgs.mkShell {
     rustup component add rust-src rustfmt clippy
     rustup target add x86_64-unknown-linux-gnu
     rustup target add x86_64-pc-windows-gnu wasm32-unknown-emscripten
-
-    git config set core.hooksPath githooks
   '';
 }
