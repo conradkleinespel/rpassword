@@ -65,18 +65,28 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo test --verbose --target wasm32-unknown-emscripten
 
-      - name: Install Rust toolchain for additional cargo tooling
-        if: matrix.os == 'ubuntu-latest'
-        uses: dtolnay/rust-toolchain@stable
+  deny-licenses:
+    name: License Check
+    runs-on: ubuntu-latest
 
-      - name: Check coverage
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          which cargo-tarpaulin || cargo install cargo-tarpaulin
-          cargo tarpaulin
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ubuntu-latest-rpassword-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ubuntu-latest-rpassword-cargo-
+
+      - name: Install cargo-deny
+        run: which cargo-deny || cargo install cargo-deny
 
       - name: Check licenses
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          which cargo-deny || cargo install cargo-deny
-          cargo deny check licenses
+        run: cargo deny check licenses
