@@ -230,13 +230,13 @@ fn write_output_to_file(
     Ok(())
 }
 
-enum WindowsInput {
+enum WindowsInput<'a> {
     Console(windows_sys::Win32::Foundation::HANDLE),
     File(windows_sys::Win32::Foundation::HANDLE),
-    Reader(Box<dyn Read>),
+    Reader(Box<dyn Read + 'a>),
 }
 
-impl WindowsInput {
+impl WindowsInput<'_> {
     fn handle(&self) -> Option<windows_sys::Win32::Foundation::HANDLE> {
         match self {
             WindowsInput::Console(handle) => Some(*handle),
@@ -250,13 +250,13 @@ impl WindowsInput {
     }
 }
 
-enum WindowsOutput {
+enum WindowsOutput<'a> {
     Console(windows_sys::Win32::Foundation::HANDLE),
     File(windows_sys::Win32::Foundation::HANDLE),
-    Writer(Box<dyn Write>),
+    Writer(Box<dyn Write + 'a>),
 }
 
-impl WindowsOutput {
+impl WindowsOutput<'_> {
     fn handle(&self) -> Option<windows_sys::Win32::Foundation::HANDLE> {
         match self {
             WindowsOutput::Console(handle) => Some(*handle),
@@ -270,14 +270,14 @@ impl WindowsOutput {
     }
 }
 
-pub(crate) struct RawModeInput {
-    input: WindowsInput,
+pub(crate) struct RawModeInput<'a> {
+    input: WindowsInput<'a>,
     input_mode: u32,
-    output: WindowsOutput,
+    output: WindowsOutput<'a>,
     output_mode: u32,
 }
 
-impl Drop for RawModeInput {
+impl Drop for RawModeInput<'_> {
     fn drop(&mut self) {
         self.restore_terminal_configuration();
 
@@ -301,7 +301,7 @@ impl Drop for RawModeInput {
     }
 }
 
-impl RawModeInput {
+impl<'a> RawModeInput<'a> {
     fn restore_terminal_configuration(&mut self) {
         let input_handle = self.input.handle();
         if let Some(handle) = input_handle {
@@ -324,11 +324,9 @@ impl RawModeInput {
             }
         }
     }
-}
 
-impl RawPasswordInput for RawModeInput {
-    fn new(config: Config) -> io::Result<impl RawPasswordInput> {
-        let input = match config.input {
+    pub(crate) fn new(config: Config<'a>) -> io::Result<RawModeInput<'a>> {
+        let input: WindowsInput<'a> = match config.input {
             InputTarget::FilePath(path) => {
                 let input_handle = open_file_or_console(path.as_str())?;
                 let is_console = is_interactive_terminal(input_handle);
@@ -339,12 +337,13 @@ impl RawPasswordInput for RawModeInput {
                     WindowsInput::File(input_handle)
                 }
             }
-            InputTarget::Reader(reader) => WindowsInput::Reader(reader),
+            InputTarget::Data(data) => WindowsInput::Reader(Box::new(data)),
+            InputTarget::Reader(reader) => WindowsInput::Reader(Box::new(reader)),
         };
 
         let input_handle = input.handle();
 
-        let output = match config.output {
+        let output: WindowsOutput<'a> = match config.output {
             OutputTarget::FilePath(path) => {
                 let output_handle = open_file_or_console(path.as_str())?;
                 let is_console = is_interactive_terminal(output_handle);
@@ -386,7 +385,9 @@ impl RawPasswordInput for RawModeInput {
             output_mode,
         })
     }
+}
 
+impl RawPasswordInput for RawModeInput<'_> {
     fn needs_terminal_configuration(&self) -> bool {
         self.input.is_console()
     }

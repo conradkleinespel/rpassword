@@ -33,24 +33,24 @@ fn safe_tcsetattr(fd: c_int, term: &mut termios) -> std::io::Result<()> {
     io_result(unsafe { tcsetattr(fd, TCSANOW, term) })
 }
 
-pub(crate) struct RawModeInput {
-    input: Box<dyn Read>,
+pub(crate) struct RawModeInput<'a> {
+    input: Box<dyn Read + 'a>,
     input_fd: Option<RawFd>,
     input_term_orig: Option<termios>,
     input_is_tty: bool,
-    output: Box<dyn Write>,
+    output: Box<dyn Write + 'a>,
     output_fd: Option<RawFd>,
     output_term_orig: Option<termios>,
     output_is_tty: bool,
 }
 
-impl Drop for RawModeInput {
+impl Drop for RawModeInput<'_> {
     fn drop(&mut self) {
         self.restore_terminal_configuration();
     }
 }
 
-impl RawModeInput {
+impl<'a> RawModeInput<'a> {
     fn restore_terminal_configuration(&mut self) {
         if let (Some(fd), Some(term_orig)) = (self.input_fd, self.input_term_orig.as_mut()) {
             unsafe {
@@ -63,17 +63,16 @@ impl RawModeInput {
             }
         }
     }
-}
 
-impl RawPasswordInput for RawModeInput {
-    fn new(config: Config) -> io::Result<impl RawPasswordInput> {
+    pub(crate) fn new(config: Config<'a>) -> io::Result<RawModeInput<'a>> {
         let mut input_fd: Option<RawFd> = None;
-        let input: Box<dyn Read> = match config.input {
+        let input: Box<dyn Read + 'a> = match config.input {
             InputTarget::FilePath(path) => {
                 let file = OpenOptions::new().read(true).open(path)?;
                 input_fd = Some(file.as_raw_fd());
                 Box::new(file)
             }
+            InputTarget::Data(data) => Box::new(data),
             InputTarget::Reader(reader) => Box::new(reader),
         };
         let input_is_tty = if let Some(fd) = input_fd {
@@ -92,7 +91,7 @@ impl RawPasswordInput for RawModeInput {
         };
 
         let mut output_fd: Option<RawFd> = None;
-        let output: Box<dyn Write> = match config.output {
+        let output: Box<dyn Write + 'a> = match config.output {
             OutputTarget::FilePath(path) => {
                 let file = OpenOptions::new().write(true).open(path)?;
                 output_fd = Some(file.as_raw_fd());
@@ -127,7 +126,9 @@ impl RawPasswordInput for RawModeInput {
             output_is_tty,
         })
     }
+}
 
+impl RawPasswordInput for RawModeInput<'_> {
     fn needs_terminal_configuration(&self) -> bool {
         self.input_is_tty
     }

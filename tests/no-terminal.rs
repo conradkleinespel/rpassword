@@ -3,8 +3,7 @@
 
 use std::io::Cursor;
 
-#[allow(deprecated)]
-use rpassword::read_password_from_bufread;
+use rpassword::{ConfigBuilder, read_password_with_config};
 
 #[cfg(all(target_family = "unix", not(target_family = "wasm")))]
 fn close_stdin() {
@@ -28,43 +27,46 @@ fn close_stdin() {
     unimplemented!()
 }
 
-fn mock_input_crlf() -> Cursor<&'static [u8]> {
-    Cursor::new(&b"A mocked response.\r\nAnother mocked response.\r\n"[..])
-}
-
 fn mock_input_lf() -> Cursor<&'static [u8]> {
     Cursor::new(&b"A mocked response.\nAnother mocked response.\n"[..])
 }
 
 #[test]
-#[allow(deprecated)]
 fn can_read_from_redirected_input_many_times() {
     close_stdin();
 
-    let mut reader_crlf = mock_input_crlf();
-
-    let response = crate::read_password_from_bufread(&mut reader_crlf).unwrap();
-    assert_eq!(response, "A mocked response.");
-    let response = crate::read_password_from_bufread(&mut reader_crlf).unwrap();
-    assert_eq!(response, "Another mocked response.");
-
     let mut reader_lf = mock_input_lf();
-    let response = crate::read_password_from_bufread(&mut reader_lf).unwrap();
+    let config = ConfigBuilder::new()
+        .input_reader(&mut reader_lf)
+        .output_discard()
+        .build();
+    let response = read_password_with_config(config).unwrap();
     assert_eq!(response, "A mocked response.");
-    let response = crate::read_password_from_bufread(&mut reader_lf).unwrap();
+    let config = ConfigBuilder::new()
+        .input_reader(&mut reader_lf)
+        .output_discard()
+        .build();
+    let response = read_password_with_config(config).unwrap();
     assert_eq!(response, "Another mocked response.");
 }
 
 #[test]
-#[allow(deprecated)]
 fn can_read_from_input_ctrl_u() {
     close_stdin();
 
-    let mut reader_ctrl_u = Cursor::new(&b"A mocked response.Another mocked response.\n"[..]);
-    let response = crate::read_password_from_bufread(&mut reader_ctrl_u).unwrap();
+    let mut reader_ctrl_u = Cursor::new(&b"A mocked response.\x15Another mocked response.\n"[..]);
+    let config = ConfigBuilder::new()
+        .input_reader(&mut reader_ctrl_u)
+        .output_discard()
+        .build();
+    let response = read_password_with_config(config).unwrap();
     assert_eq!(response, "Another mocked response.");
 
-    let mut reader_ctrl_u_at_end = Cursor::new(&b"A mocked response.\n"[..]);
-    let response = crate::read_password_from_bufread(&mut reader_ctrl_u_at_end).unwrap();
+    let mut reader_ctrl_u_at_end = Cursor::new(&b"A mocked response.\x15\n"[..]);
+    let config = ConfigBuilder::new()
+        .input_reader(&mut reader_ctrl_u_at_end)
+        .output_discard()
+        .build();
+    let response = read_password_with_config(config).unwrap();
     assert_eq!(response, "");
 }

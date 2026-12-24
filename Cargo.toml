@@ -1,10 +1,9 @@
 [package]
 name = "rpassword"
-version = "7.5.5"
+version = "8.0.0"
 authors = ["Conrad Kleinespel <conradk@conradk.com>"]
 description = "Read passwords in console applications (unix, windows, macos, wasm)."
 license = "Apache-2.0"
-homepage = "https://github.com/conradkleinespel/rpassword"
 repository = "https://github.com/conradkleinespel/rpassword"
 documentation = "https://docs.rs/rpassword/"
 readme = "README.md"
@@ -17,10 +16,10 @@ exclude = ["rpassword.png"]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_IO", "Win32_Storage_FileSystem", "Win32_Security", "Win32_System_SystemServices"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_IO", "Win32_Storage_FileSystem", "Win32_Security", "Win32_System_SystemServices"] }
 
 [dependencies]
-rtoolbox = "0.0"
+rtoolbox = { path = "../rtoolbox", version = "0.0" }
 
 [dev-dependencies]
 tempfile = "3"

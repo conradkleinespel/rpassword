@@ -11,7 +11,7 @@ Add `rpassword` as a dependency in Cargo.toml:
 
 ```toml
 [dependencies]
-rpassword = "7.5"
+rpassword = "8.0"
 ```
 
 Then use it in your code:
@@ -40,7 +40,7 @@ fn main() {
 
 See examples and docs at [https://docs.rs/rpassword](https://docs.rs/rpassword).
 
-See the upgrade path in [UPGRADE.md](UPGRADE.md).
+See [UPGRADE.md](UPGRADE.md) for the upgrade guide when coming from an older version.
 
 ## License
 

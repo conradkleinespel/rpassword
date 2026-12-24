@@ -10,14 +10,14 @@ jobs:
         os: [ubuntu-latest, windows-latest]
 
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Install Emscripten for WASM tests
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
           sudo apt-get install -y emscripten
-
-      - name: Checkout code
-        uses: actions/checkout@v4
 
       - name: Install Rust toolchain
         if: matrix.os == 'ubuntu-latest'

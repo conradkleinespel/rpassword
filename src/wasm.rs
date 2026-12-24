@@ -7,15 +7,17 @@ use std::io::{self, BufRead, BufReader, Read};
 pub(crate) const DEFAULT_INPUT_PATH: &str = "/dev/stdin";
 pub(crate) const DEFAULT_OUTPUT_PATH: &str = "/dev/stdout";
 
-pub(crate) struct RawModeInput {
-    config: Config,
+pub(crate) struct RawModeInput<'a> {
+    config: Config<'a>,
 }
 
-impl RawPasswordInput for RawModeInput {
-    fn new(config: Config) -> io::Result<impl RawPasswordInput> {
+impl<'a> RawModeInput<'a> {
+    pub(crate) fn new(config: Config<'a>) -> io::Result<RawModeInput<'a>> {
         Ok(RawModeInput { config })
     }
+}
 
+impl RawPasswordInput for RawModeInput<'_> {
     fn needs_terminal_configuration(&self) -> bool {
         false
     }
@@ -33,8 +35,9 @@ impl RawPasswordInput for RawModeInput {
         &mut self,
         _password_feedback: crate::PasswordFeedback,
     ) -> std::io::Result<String> {
-        let input: Box<dyn Read> = match &mut self.config.input {
+        let input: Box<dyn Read + '_> = match &mut self.config.input {
             InputTarget::FilePath(path) => Box::new(OpenOptions::new().read(true).open(path)?),
+            InputTarget::Data(data) => Box::new(data),
             InputTarget::Reader(reader) => Box::new(reader),
         };
         let mut reader = BufReader::new(input);
