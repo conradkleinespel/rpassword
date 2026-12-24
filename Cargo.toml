@@ -19,7 +19,7 @@ libc = "0.2"
 windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_IO", "Win32_Storage_FileSystem", "Win32_Security", "Win32_System_SystemServices"] }
 
 [dependencies]
-rtoolbox = { path = "../rtoolbox", version = "0.0" }
+rtoolbox = { version = "0.0" }
 
 [dev-dependencies]
 tempfile = "3"
