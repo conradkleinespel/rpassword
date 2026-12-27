@@ -3,11 +3,11 @@ name: Rust
 
 jobs:
   test:
-    name: Test on ${{ matrix.os }}
+    name: Test __PROJECT_NAME__ on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
       - name: Checkout code
@@ -26,7 +26,7 @@ jobs:
           targets: wasm32-unknown-emscripten
 
       - name: Install Rust toolchain
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-latest' || matrix.os == 'macos-latest'
         uses: dtolnay/rust-toolchain@1.85
 
       # Cache cargo dependencies
@@ -57,7 +57,7 @@ jobs:
         run: cargo test --verbose --target wasm32-unknown-emscripten
 
   deny-licenses:
-    name: License Check
+    name: License Check __PROJECT_NAME__
     runs-on: ubuntu-latest
 
     steps:
