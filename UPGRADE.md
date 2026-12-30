@@ -8,9 +8,9 @@ Please report any upgrading issues or feedback to the project's issue tracker.
 
 ## rpassword 7.4 => 7.5
 
-**Before doing this, consider upgrading to 8.0, see the 7.4 => 8.0 migration path
-further down.** There was a breaking change between 7.5 and 8.0. Migrating to 8.0
-immediately means you have a single migration to do instead of two.
+**Before doing this, consider upgrading to 8.0, see the 7.4 => 8.0 migration
+path further down.** There was a breaking change between 7.5 and 8.0. Migrating
+to 8.0 immediately means you have a single migration to do instead of two.
 
 In 7.4, input was read with the `read_password_from_bufread` and
 `prompt_password_from_bufread` functions. In 7.5 those functions are deprecated
@@ -53,14 +53,14 @@ See `examples/migrate_740_to_750.rs` for a runnable 7.4-to-7.5 example.
 
 ## rpassword 7.4 => 8.0
 
-To move directly from 7.4 `*_from_bufread` calls to the 8.0 borrowed config
-API, apply both migration stages:
+To move directly from 7.4 `*_from_bufread` calls to the 8.0 borrowed config API,
+apply both migration stages:
 
 1. Replace the deprecated `*_from_bufread` calls with `ConfigBuilder` and the
    `*_with_config` functions. This is required for 8.0, which removes the
    deprecated `*_from_bufread` functions.
-2. Bind the reader and writer to local variables and pass them as `&mut`
-   borrows instead of owned values (the 8.0 stage described below).
+2. Bind the reader and writer to local variables and pass them as `&mut` borrows
+   instead of owned values (the 8.0 stage described below).
 
 ### Before (7.4)
 
@@ -146,21 +146,27 @@ See `examples/migrate_750_to_800.rs` for a runnable migration example.
 ## Versioning Rules
 
 ### Patch Versions (`x.y.Z`)
-- **Definition**: Bug fixes, performance improvements, and minor documentation updates.
+
+- **Definition**: Bug fixes, performance improvements, and minor documentation
+  updates.
 - **Compatibility**: Fully backward-compatible. No breaking changes.
 - **User Action**: Safe to upgrade without code modifications.
 
 ### Minor Versions (`x.Y.z`)
+
 - **Definition**: New features, enhancements, and deprecations.
-- **Compatibility**: Backward-compatible. Deprecated APIs remain functional but emit warnings.
+- **Compatibility**: Backward-compatible. Deprecated APIs remain functional but
+  emit warnings.
 - **User Action**:
-    1. Upgrade to the latest minor version.
-    2. Address deprecation warnings to prepare for the next major version.
+  1. Upgrade to the latest minor version.
+  2. Address deprecation warnings to prepare for the next major version.
 
 ### Major Versions (`X.y.z`)
-- **Definition**: Breaking changes, API redesigns, or significant architectural shifts.
+
+- **Definition**: Breaking changes, API redesigns, or significant architectural
+  shifts.
 - **Compatibility**: Not backward-compatible. Deprecated APIs may be removed.
 - **User Action**:
-    1. Upgrade to the latest minor version of the current major release.
-    2. Fix all deprecation warnings.
-    3. Upgrade to the next major version.
+  1. Upgrade to the latest minor version of the current major release.
+  2. Fix all deprecation warnings.
+  3. Upgrade to the next major version.

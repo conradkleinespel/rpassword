@@ -1,7 +1,8 @@
 # Rustastic Password
 
-`rpassword` makes it easy to read passwords from Rust code in console applications on all platforms, Unix, Windows, WASM and more.
-It's similar to Linux's C function `getpass()` or Python's `getpass` module.
+`rpassword` makes it easy to read passwords from Rust code in console
+applications on all platforms, Unix, Windows, WASM and more. It's similar to
+Linux's C function `getpass()` or Python's `getpass` module.
 
 ![rpassword logo and headline](rpassword.png)
 
@@ -21,10 +22,10 @@ use std::io::{Cursor, Write};
 use rpassword::{ConfigBuilder};
 
 fn main() {
-    // By default, reads and writes to the console, hides password as it is typed 
+    // By default, reads and writes to the console, hides password as it is typed
     let password = rpassword::prompt_password("Your password: ").unwrap();
     println!("Your password is {}", password);
-    
+
     // Behavior is customizable to accommodate custom use-cases and testing
     // See documentation for more details
      let config = rpassword::ConfigBuilder::new()
@@ -32,7 +33,7 @@ fn main() {
          .output_discard()
          .password_feedback_mask('*')
          .build();
-    
+
      let password = rpassword::read_password_with_config(config).unwrap();
      println!("Your password is {}", password);
 }
@@ -40,7 +41,8 @@ fn main() {
 
 See examples and docs at [https://docs.rs/rpassword](https://docs.rs/rpassword).
 
-See [UPGRADE.md](UPGRADE.md) for the upgrade guide when coming from an older version.
+See [UPGRADE.md](UPGRADE.md) for the upgrade guide when coming from an older
+version.
 
 ## License
 
